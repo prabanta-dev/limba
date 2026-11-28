@@ -1,0 +1,99 @@
+; output: 1
+; output: 4
+; output: 15
+; result: 15
+; a table of classes, const, read at an index known only at run time in
+; a loop with a call inside that writes memory (the shape of the unit
+; Chars of Luxia): the same value before and after the call, at -O1 one
+; load where there were two, and the one of an index masked to the table
+; out of the loop (doc/ir.md § 9.5, rule 6; OPTDIFF net). A table that is
+; not const, written by the call, is read again after it
+global @classes : [128 x i8] = data "\x00\x01\x02\x03" fill 4 124 "\x01" const
+global @seen : i64 = 0
+global @mut : [128 x i8]
+
+func @note : fn(i64) -> void {
+b0(v0: i64):
+  v1 = gaddr ptr @seen
+  v2 = load i64 v1
+  v3 = add i64 v2, v0
+  store v3, v1
+  v4 = gaddr ptr @mut
+  v5 = addr ptr v4, v0, 1, 0
+  v6 = trunc i8 v3
+  store v6, v5
+  call.rt void print_i64(v3)
+  call.rt void print_nl()
+  ret
+}
+
+func @count : fn(ptr, i64, i64) -> i64 {
+b0(v0: ptr, v1: i64, v2: i64):
+  v3 = iconst i64 0
+  v4 = icmp.sgt i1 v1, v3
+  cbr v4, b1(v3, v3), b4(v3)
+b1(v5: i64, v6: i64):
+  v7 = gaddr ptr @classes
+  v8 = iconst i64 127
+  v9 = and i64 v2, v8
+  v10 = addr ptr v0, v5, 1, 0
+  v11 = load i8 v10
+  v12 = zext i64 v11
+  v13 = iconst i64 128
+  v14 = icmp.ult i1 v12, v13
+  check v14, 100
+  v15 = addr ptr v7, v12, 1, 0
+  v16 = load i8 v15
+  v17 = iconst i8 1
+  v18 = and i8 v16, v17
+  v19 = icmp.ne i1 v18, v17
+  v33 = gaddr ptr @mut
+  v34 = addr ptr v33, v12, 1, 0
+  v35 = load i8 v34
+  cbr v19, b3(v6), b2
+b2:
+  call void @note(v12)
+  v20 = addr ptr v7, v12, 1, 0
+  v21 = load i8 v20
+  v22 = sext i64 v21
+  v23 = addr ptr v7, v9, 1, 0
+  v24 = load i8 v23
+  v25 = sext i64 v24
+  v26 = add i64 v22, v25
+  v36 = load i8 v34
+  v37 = sub i8 v36, v35
+  v38 = sext i64 v37
+  v39 = add i64 v26, v38
+  v27 = add i64 v6, v39
+  br b3(v27)
+b3(v28: i64):
+  v29 = iconst i64 1
+  v30 = add i64 v5, v29
+  v31 = icmp.slt i1 v30, v1
+  cbr v31, b1(v30, v28), b4(v28)
+b4(v32: i64):
+  ret v32
+}
+
+func @main : fn() -> i64 {
+b0:
+  v0 = iconst i64 16
+  v1 = call.rt ptr mem_alloc(v0)
+  v2 = iconst i64 1
+  v3 = iconst i8 2
+  store v3, v1
+  v4 = addr ptr v1, v2, 1, 0
+  v5 = iconst i8 1
+  store v5, v4
+  v6 = iconst i64 2
+  v7 = addr ptr v1, v6, 1, 0
+  v8 = iconst i8 3
+  store v8, v7
+  v9 = iconst i64 3
+  v10 = iconst i64 131
+  v11 = call i64 @count(v1, v9, v10)
+  call.rt void print_i64(v11)
+  call.rt void print_nl()
+  call.rt void mem_free(v1)
+  ret v11
+}

@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- A load from a `const` global at an index known only at run time is
+  invariant (`doc/ir.md` § 17, § 9.5 rules 2 and 6): the address is
+  recognised through `addr`, `select` and block parameters, also after
+  inlining (`src/opt/const_mem.c`); `gvn` merges two equal loads past
+  stores and calls, `dce` removes an unused one, and `licm` takes one out
+  of a loop from anywhere when its bytes are inside the global for every
+  index (an offset or a range known), else only from the prefix of the
+  header, never above a check that guards it. Folding also takes an
+  offset that goes below the global on the way and comes back inside it.
+
 - The mathematics of the run time is correctly rounded (`doc/ir.md`
   § 15.5): CORE-MATH (MIT, commit `f6c0c37`) in place of musl 1.2.5, for
   the sixteen functions of `f64` and, new, sixteen functions of `f32`

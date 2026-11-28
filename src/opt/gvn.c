@@ -12,6 +12,10 @@
  * may trap, read memory or call are never merged (in SedaiBasic2 the
  * trapping ones were a source of wrong code under ON ERROR).
  *
+ * A load of a const global is pure too (const_mem.c): no store or call
+ * in between changes what it reads, and the one that dominates ran
+ * first, so the other may take its value.
+ *
  * A check is the exception that pays: check c dominated by a check of the
  * same c can never fail, since the first would have stopped the program;
  * it goes, whatever its code. The key of a check is its condition only.
@@ -39,11 +43,14 @@ typedef struct {
     uint32_t mask;
     entry *ents;
     uint32_t nents, capents;
+    uint8_t *ca; /* the addresses inside const globals, or NULL */
 } gctx;
 
-static bool mergeable(const limba_inst *in)
+static bool mergeable(gctx *c, const limba_inst *in)
 {
     if (in->op == LIMBA_OP_CHECK)
+        return true;
+    if (limba_const_load(c->f, c->e, c->ca, in))
         return true;
     const limba_op_info *op = &limba_ops[in->op];
     return (op->flags & LIMBA_OPF_PURE) && in->op != LIMBA_OP_PARAM &&
@@ -136,7 +143,7 @@ static uint32_t visit(gctx *c, uint32_t b)
             if (c->e->map[id] != id)
                 continue; /* it is another value now */
         }
-        if (!mergeable(&c->f->insts[id]))
+        if (!mergeable(c, &c->f->insts[id]))
             continue;
         uint32_t leader = lookup_or_add(c, id);
         if (leader != id) {
@@ -159,6 +166,7 @@ uint32_t limba_pass_gvn(limba_pass_ctx *x, limba_func *f)
     c.heads = limba_xmalloc(size * sizeof(*c.heads));
     for (uint32_t i = 0; i < size; i++)
         c.heads[i] = UINT32_MAX;
+    c.ca = limba_const_addrs(x->m, f, &x->e);
 
     /* children of each block in the dominator tree */
     uint32_t n = f->nblocks;
@@ -207,5 +215,6 @@ uint32_t limba_pass_gvn(limba_pass_ctx *x, limba_func *f)
     free(fill);
     free(c.heads);
     free(c.ents);
+    free(c.ca);
     return changes;
 }

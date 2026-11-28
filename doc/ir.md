@@ -667,7 +667,8 @@ particular alignment, except the counted handles in memory (§ 12.3).
 - `load`, `store`, `memcpy` and `memset` have no trap of their own; the
   traps of an access are the `check`s before it (§ 9.4). They carry
   `MAY_TRAP` so that no pass removes or moves them until the rules of
-  § 9.5 are in use.
+  § 9.5 are in use; the optimiser of version 9 uses them for the loads
+  of a `const` global only (§ 17).
 
 ### 9.4 Checks before an access (STRICT)
 
@@ -702,8 +703,9 @@ dangling (`ptr_live`, `check 105`); `load.inv i64 p` (the low bound),
 ### 9.5 Rules for producers and optimisations
 
 Decided on 2 Nov 2026 (N3); rule 6 on 25 Nov 2026. They say what an
-optimisation may assume; the optimiser of version 9 uses only rule 6
-(§ 17), and a front end already respects them.
+optimisation may assume; the optimiser of version 9 uses only rules 2
+and 6, for the loads of a `const` global (§ 17), and a front end already
+respects them.
 
 1. A slot whose address never reaches a `store` (as the value stored),
    a `ret`, a `ptrtoint`, a block argument or a call is **private** to
@@ -1465,6 +1467,20 @@ wrong module, with these guarantees, which engines may rely on:
   on a branch never taken (inlining a function that writes through its
   parameter): the module stays valid, which is why the verifier does not
   refuse one;
+- a `load` of an integer, a real or a `ptr` whose address comes from
+  `gaddr` of a `const` global, through `addr`, `select` and block
+  parameters (rules 2 and 6 of § 9.5), reads the same bytes wherever and
+  whenever it runs: it may be merged with an equal one that dominates
+  it, past stores, calls and `mem_*`, and removed when its value is not
+  used. It leaves a loop from anywhere in it only when its bytes are
+  inside the global for every value of its operands (an offset known, or
+  an index whose range is known: a constant, `zext`, `and`, `lshr` or
+  `urem` of a constant); otherwise only from the prefix of the header,
+  like a `check`, so that it never runs before a check that guards it.
+  A load of a `str` or a `ref` takes a reference (§ 12.2) and is left
+  alone. A module that breaks rule 2 (an index past the global landing in
+  another object, which `lir_run` does not see, § 18) may change with the
+  optimiser;
 - after the optimiser a check the front end wrote may be gone (folded,
   merged, proven): the canonical forms of § 9.4 hold for the front end's
   IR, and an engine never needs them to be there.

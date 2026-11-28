@@ -69,4 +69,18 @@ int limba_optimizer_func_edit(limba_optimizer *z, limba_module *m, limba_id fid,
 bool limba_fold_inst(const limba_module *m, limba_func *f, limba_edit *e,
                      uint32_t id);
 
+/* the loads of a const global (const_mem.c): per instruction of f, 1 for
+   an address inside a const global (doc/ir.md § 9.5, rules 2 and 6);
+   NULL when f takes the address of none. To free */
+uint8_t *limba_const_addrs(const limba_module *m, const limba_func *f,
+                           limba_edit *e);
+/* in is a load of a number or a pointer at such an address: the same
+   value wherever and whenever it runs */
+bool limba_const_load(const limba_func *f, limba_edit *e, const uint8_t *ca,
+                      const limba_inst *in);
+/* in is a load whose bytes are inside a const global for every value of
+   its operands: it may also run where it did not */
+bool limba_const_load_inside(const limba_module *m, const limba_func *f,
+                             limba_edit *e, const limba_inst *in);
+
 #endif

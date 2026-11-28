@@ -1,0 +1,35 @@
+; output: 0
+; trap: 100
+; as const_load_guarded, the index an and of a constant: its range
+; [0, 2^40 - 1] is larger than the global, so the load is not inside it
+; whatever the index, and stays below the check (doc/ir.md § 17)
+global @classes : [128 x i8] = data "" fill 0 128 "\x01" const
+global @index : i64 = -1
+
+func @main : fn() -> i64 {
+b0:
+  v0 = gaddr ptr @index
+  v1 = load i64 v0
+  v2 = iconst i64 1099511627775
+  v3 = and i64 v1, v2
+  v4 = iconst i64 0
+  v5 = iconst i64 2
+  br b1(v4, v4)
+b1(v6: i64, v7: i64):
+  call.rt void print_i64(v6)
+  call.rt void print_nl()
+  v8 = iconst i64 128
+  v9 = icmp.ult i1 v3, v8
+  check v9, 100
+  v10 = gaddr ptr @classes
+  v11 = addr ptr v10, v3, 1, 0
+  v12 = load i8 v11
+  v13 = sext i64 v12
+  v14 = add i64 v7, v13
+  v15 = iconst i64 1
+  v16 = add i64 v6, v15
+  v17 = icmp.slt i1 v16, v5
+  cbr v17, b1(v16, v14), b2
+b2:
+  ret v14
+}

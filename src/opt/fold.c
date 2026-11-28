@@ -573,27 +573,29 @@ static bool fold_load(fctx *c, limba_inst *in, uint32_t x)
     limba_id t = in->type;
     if (!limba_type_is_int(t) && !limba_type_is_float(t))
         return false;
-    int64_t off = 0, i;
+    int64_t i;
+    /* the offset of the address the load reads: a step of addr may go
+       below the global, or past it, if the sum comes back inside */
+    __int128 off = 0;
+    const __int128 far = (__int128)1 << 100;
     const limba_inst *d = def(c, x);
     for (uint32_t steps = 0; d->op == LIMBA_OP_ADDR; steps++) {
         const uint32_t *o = c->f->operands + d->first;
-        __int128 k = (__int128)off;
         /* the index read with a sign; not an i1 (doc/ir.md § 18) */
         if (steps > c->f->ninsts || def(c, o[1])->type == LIMBA_T_I1 ||
             !ival(c, o[1], &i))
             return false;
-        k += (__int128)i * d->imm + d->imm2;
-        if (k < 0 || k > UINT32_MAX)
+        off += (__int128)i * d->imm + d->imm2;
+        if (off < -far || off > far)
             return false;
-        off = (int64_t)k;
         d = def(c, o[0]);
     }
     if (d->op != LIMBA_OP_GADDR || (uint64_t)d->imm >= c->m->nglobals)
         return false;
     const limba_global *g = &c->m->globals[d->imm];
     uint32_t n = c->m->types[t].size;
-    if (!(g->flags & LIMBA_SYM_CONST) ||
-        (uint64_t)off + n > c->m->types[g->type].size)
+    if (!(g->flags & LIMBA_SYM_CONST) || off < 0 ||
+        off + n > c->m->types[g->type].size)
         return false;
     uint8_t b[8];
     if (!init_bytes(c->m, g, (uint64_t)off, n, b))

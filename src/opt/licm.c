@@ -11,12 +11,16 @@
  *   - an instruction without effect (pure, or a call.rt that depends on
  *     its arguments only and cannot trap) whose operands come from outside
  *     the loop: running it once or never changes nothing;
+ *   - a load of a const global whose bytes are inside it whatever its
+ *     operands (const_mem.c), operands from outside: no store or call
+ *     changes it, and it reads nothing outside the global;
  *   - ptr_live(p), p from outside, when nothing in the loop may free a
  *     block (a call, mem_free): its answer cannot change there, and asking
  *     it before the loop has no effect;
  *   - in the header, before any instruction with an effect: a check of a
- *     condition from outside, and a load.inv of an address from outside
- *     when nothing may free. The header runs at least once whenever the
+ *     condition from outside, a load.inv of an address from outside
+ *     when nothing may free, and any load of a const global of an
+ *     address from outside. The header runs at least once whenever the
  *     preheader does, and those come first in it: the first round would
  *     run them first too, and the next rounds see the same values. A load
  *     elsewhere could read a nil or freed block the checks before it
@@ -50,6 +54,7 @@ typedef struct {
     /* the preheaders made, blocks c->n on: the edge each is on */
     uint32_t *made_from, *made_to;
     uint32_t nmade;
+    uint8_t *ca; /* the addresses inside const globals, or NULL */
 } lctx;
 
 static bool alive(const lctx *l, uint32_t id)
@@ -284,7 +289,10 @@ static uint32_t one_loop(lctx *l, limba_id h)
                 break;
             /* what may move at all, before asking where its operands
                come from */
-            bool effectless = no_effect(in);
+            bool cload = limba_const_load(f, &l->x->e, l->ca, in);
+            bool effectless =
+                no_effect(in) ||
+                (cload && limba_const_load_inside(l->x->m, f, &l->x->e, in));
             /* what may fail moves only where the same handler would
                catch it: from a block with the header's and the way in's
                (progetto_ir.md § 11i) */
@@ -294,7 +302,7 @@ static uint32_t one_loop(lctx *l, limba_id h)
                         (!frees && in->op == LIMBA_OP_CALLRT &&
                          in->imm == LIMBA_RT_PTR_LIVE) ||
                         (prefix && same &&
-                         (in->op == LIMBA_OP_CHECK ||
+                         (in->op == LIMBA_OP_CHECK || cload ||
                           (!frees && in->op == LIMBA_OP_LOADINV)));
             bool go = kind && invariant(l, in);
             if (go) {
@@ -380,7 +388,8 @@ uint32_t limba_pass_licm(limba_pass_ctx *x, limba_func *f)
     }
     /* one set of tables for all the loops: each preheader made adds one
        block and one instruction */
-    lctx l = {x, f, c, NULL, 0, NULL, NULL, 0, NULL, NULL, 0};
+    lctx l = {x, f, c, NULL, 0, NULL, NULL, 0, NULL, NULL, 0, NULL};
+    l.ca = limba_const_addrs(x->m, f, &x->e);
     l.in_loop = limba_xcalloc((size_t)f->nblocks + nh + 1, sizeof(uint32_t));
     l.hoist = limba_xcalloc((size_t)f->ninsts + nh + 1, 1);
     l.blocks = limba_xmalloc(((size_t)f->nblocks + nh + 1) * sizeof(uint32_t));
@@ -395,6 +404,7 @@ uint32_t limba_pass_licm(limba_pass_ctx *x, limba_func *f)
     free(l.blocks);
     free(l.made_from);
     free(l.made_to);
+    free(l.ca);
     free(heads);
     return changes;
 }

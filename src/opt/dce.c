@@ -6,7 +6,9 @@
  * may trap stays (a division by zero must still raise its error), what
  * reads memory stays (the read may fault), what writes or talks to the
  * outside stays. A call to the run-time library goes only when its table
- * entry says it has no effect but its result.
+ * entry says it has no effect but its result. A load of a const global
+ * goes too (const_mem.c): it reads what never changes, and where it
+ * would read outside the global the module was wrong.
  */
 #include "pass.h"
 
@@ -38,6 +40,8 @@ uint32_t limba_pass_dce(limba_pass_ctx *x, limba_func *f)
     uint32_t *work = limba_xmalloc(((size_t)n + 1) * sizeof(*work));
     uint8_t *kinds = NULL;
     uint32_t capkinds = 0, nwork = 0;
+    uint8_t *ca = limba_const_addrs(x->m, f, e);
+#define REMOVABLE(in) (removable(in) || limba_const_load(f, e, ca, in))
 
     /* the uses by the instructions still there, of the values they stand
        for now */
@@ -55,7 +59,7 @@ uint32_t limba_pass_dce(limba_pass_ctx *x, limba_func *f)
                 uses[limba_edit_resolve(e, f->operands[in->first + k])]++;
     }
     for (uint32_t i = 0; i < n; i++)
-        if (!e->dead[i] && !uses[i] && removable(&f->insts[i]))
+        if (!e->dead[i] && !uses[i] && REMOVABLE(&f->insts[i]))
             work[nwork++] = i;
     while (nwork) {
         uint32_t id = work[--nwork];
@@ -73,13 +77,15 @@ uint32_t limba_pass_dce(limba_pass_ctx *x, limba_func *f)
             if (kinds[k] != LIMBA_OK_VALUE)
                 continue;
             uint32_t o = limba_edit_resolve(e, f->operands[in->first + k]);
-            if (--uses[o] == 0 && removable(&f->insts[o]))
+            if (--uses[o] == 0 && REMOVABLE(&f->insts[o]))
                 work[nwork++] = o;
         }
     }
 
+#undef REMOVABLE
     free(uses);
     free(work);
     free(kinds);
+    free(ca);
     return changes;
 }

@@ -1,0 +1,36 @@
+; output: 0
+; trap: 100
+; a load of a const global at an index known only at run time, below
+; the check of its bounds, in a loop with a call before the check: the
+; index is outside the global, the check stops the program first, also
+; after -O1 (licm takes such a load out of a loop only from the prefix
+; of the header, doc/ir.md § 17; OPTDIFF net). Hoisted above the check,
+; the load would read outside every object: a wrong module
+global @classes : [128 x i8] = data "" fill 0 128 "\x01" const
+global @index : i64 = 1099511627776
+
+func @main : fn() -> i64 {
+b0:
+  v0 = gaddr ptr @index
+  v1 = load i64 v0
+  v2 = iconst i64 0
+  v3 = iconst i64 2
+  br b1(v2, v2)
+b1(v4: i64, v5: i64):
+  call.rt void print_i64(v4)
+  call.rt void print_nl()
+  v6 = iconst i64 128
+  v7 = icmp.ult i1 v1, v6
+  check v7, 100
+  v8 = gaddr ptr @classes
+  v9 = addr ptr v8, v1, 1, 0
+  v10 = load i8 v9
+  v11 = sext i64 v10
+  v12 = add i64 v5, v11
+  v13 = iconst i64 1
+  v14 = add i64 v4, v13
+  v15 = icmp.slt i1 v14, v3
+  cbr v15, b1(v14, v12), b2
+b2:
+  ret v12
+}
