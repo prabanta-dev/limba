@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- The random programs of `lir_gen` read const tables: every module has
+  const arrays of numbers, a const array of pointers to them and one
+  table that is not const, read at indices that stay inside them (a
+  constant, an `and` or `urem` of a constant, a `zext`, or tested first
+  by a `check` or a `cbr`), through `select` and block parameters, twice
+  past stores, calls and `mem_*`, unused, and in loops; `@main` begins
+  with such a loop. Only the table that is not const is written. Every
+  seed gives a new program, with `--no-exceptions` too.
+
 - A load from a `const` global at an index known only at run time is
   invariant (`doc/ir.md` § 17, § 9.5 rules 2 and 6): the address is
   recognised through `addr`, `select` and block parameters, also after

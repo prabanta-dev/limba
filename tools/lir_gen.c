@@ -4,9 +4,8 @@
  * lir_gen.c - print the random program of a seed, to look at it or to run
  * it with lir_run:  lir_gen [--no-exceptions] SEED > prog.lit
  *
- * --no-exceptions  no region, raise, table of exceptions nor par_for: the
- *                  program the seed gave before exceptions, for an engine
- *                  that does not run them yet
+ * --no-exceptions  no region, raise, table of exceptions nor par_for, for
+ *                  an engine that does not run them yet
  */
 #include "eval/gen.h"
 #include "limba/ir.h"

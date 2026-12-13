@@ -5,7 +5,7 @@
  * valid by construction, always terminating (small counted loops, no
  * recursion), the same program for the same seed. They mix what the
  * optimiser looks at: constants, identities, repeated expressions, branches
- * on constants, dead values, traps, memory. Not public.
+ * on constants, dead values, traps, memory, const tables. Not public.
  */
 #ifndef LIMBA_GEN_H
 #define LIMBA_GEN_H
@@ -18,8 +18,8 @@
 limba_module *limba_gen(uint64_t seed);
 
 /* the same, with flags: LIMBA_GEN_NO_EXCEPTIONS makes no region, raise,
-   table of exceptions nor par_for, the programs of before them (an
-   engine that does not run exceptions yet compares all the seeds) */
+   table of exceptions nor par_for (an engine that does not run
+   exceptions yet compares all the seeds); the const tables stay */
 enum { LIMBA_GEN_NO_EXCEPTIONS = 1u << 0 };
 limba_module *limba_gen_with(uint64_t seed, unsigned flags);
 
